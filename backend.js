@@ -4,7 +4,7 @@
 // main.js spricht weiter mit „/api/…“ – diese Aufrufe werden hier abgefangen und lokal beantwortet.
 (() => {
 "use strict";
-const APP_VERSION = "2026-12-06 · Handy-App";
+const APP_VERSION = "2026-12-06b · Handy-App";
 
 // ---------- Datenbank ----------
 const IDB = (() => {
@@ -26,6 +26,17 @@ const IDB = (() => {
 })();
 const kvGet = async (k, d) => (await IDB.get("kv", k)) ?? d;
 const kvPut = (k, v) => IDB.put("kv", k, v);
+// ---------- Protokoll: was passiert ist und woran es hängt (⚙ Einstellungen → Protokoll) ----------
+const LOG = [];
+let logT = null;
+function log(t, k = "") {
+  LOG.push({ z: new Date().toLocaleTimeString("de-DE"), t: String(t).slice(0, 400), k }); if (LOG.length > 80) LOG.shift();
+  clearTimeout(logT); logT = setTimeout(() => kvPut("log", LOG.slice(-80)).catch(() => {}), 400);
+}
+kvGet("log", []).then((old) => { LOG.unshift(...old.slice(-40), { z: "", t: "— App gestartet (" + APP_VERSION + ") —", k: "" }); }).catch(() => {});
+addEventListener("error", (e) => log(`Fehler: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`, "err"));
+addEventListener("unhandledrejection", (e) => log("Fehler: " + (e.reason?.message || e.reason), "err"));
+window.AppLog = { log, all: () => LOG.slice(), clear: () => { LOG.length = 0; return kvPut("log", []); } };
 // Speicher als „bleibend“ markieren, damit Android ihn nicht einfach leert
 navigator.storage?.persist?.().catch(() => {});
 
@@ -144,18 +155,26 @@ async function sketchfabRandomLocal(pid, q) {
     sort_by: ["-likeCount", "-viewCount", "-publishedAt", "-processedAt"][Math.floor(Math.random() * 4)] });
   if (q) params.set("q", q); else params.set("categories", OBJ_KAT[Math.floor(Math.random() * OBJ_KAT.length)]);
   let url = `${SF}/search?${params}`, res = [];
+  log(`Sketchfab: suche ${q ? "„" + q + "“" : params.get("categories")} …`);
   try { for (let k = 0, pages = Math.floor(Math.random() * (q ? 3 : 7)); k <= pages; k++) { const d = await (await fetch(url)).json(); res = d.results?.length ? d.results : res; if (!d.next) break; url = d.next; } }
-  catch { return jerr("Sketchfab ist nicht erreichbar – Internetverbindung prüfen.", 422); }
+  catch (e) { log("Sketchfab-Suche fehlgeschlagen: " + e.message, "err"); return jerr("Sketchfab ist nicht erreichbar – Internetverbindung prüfen.", 422); }
   const txt = (m) => [m.name, ...(m.tags || []).map((t) => t.name), ...(m.categories || []).map((c) => c.name)].join(" ").replace(/[-_]/g, " ");
   const found = res.filter((m) => (m.faceCount || 0) <= MAX_FACES && m.isDownloadable !== false);
   const cands = found.filter((m) => !ZU_GROSS.test(txt(m))); const list = (cands.length ? cands : q ? found : []).sort(() => Math.random() - .5);
   if (!list.length) return jerr(q ? `Kein frei herunterladbares Modell zu „${q}“ gefunden.` : "Sketchfab hat gerade keine Modelle geliefert – bitte nochmal würfeln.", 422);
+  log(`Sketchfab: ${res.length} Treffer, ${list.length} passend`);
+  let why = "";
+  const fail = (m, t) => { why = t; log(`✗ „${m.name}“: ${t}`, "err"); };
   for (const m of list.slice(0, 6)) {
     let dl; try { dl = await sfAuth(`${SF}/models/${m.uid}/download`, token); }
-    catch (e) { if (e.status === 401) return jerr("Der Sketchfab-Token ist ungültig oder abgelaufen.", 422); if (e.status === 429) return jerr("Sketchfab-Limit erreicht – bitte in ein paar Minuten nochmal.", 422); continue; }
-    const a = dl.glb?.url ? { url: dl.glb.url, n: "m.glb" } : dl.gltf?.url ? { url: dl.gltf.url, n: "m.zip" } : null; if (!a) continue;
-    let blob; try { blob = await (await fetch(a.url)).blob(); } catch { continue; }
-    let r; try { r = await importFiles(pid, [{ name: a.n, blob }]); } catch { continue; }
+    catch (e) { fail(m, "Download-Link: " + (e.status || e.message));
+      if (e.status === 401) return jerr("Der Sketchfab-Token ist ungültig oder abgelaufen.", 422); if (e.status === 429) return jerr("Sketchfab-Limit erreicht – bitte in ein paar Minuten nochmal.", 422); continue; }
+    const a = dl.glb?.url ? { url: dl.glb.url, n: "m.glb" } : dl.gltf?.url ? { url: dl.gltf.url, n: "m.zip" } : null;
+    if (!a) { fail(m, "kein GLB/glTF angeboten (" + Object.keys(dl).join(", ") + ")"); continue; }
+    let blob; try { const r0 = await fetch(a.url); if (!r0.ok) throw new Error("HTTP " + r0.status); blob = await r0.blob(); log(`↓ „${m.name}“ ${(blob.size / 1e6).toFixed(1)} MB (${a.n.slice(2)})`); }
+    catch (e) { fail(m, "Datei-Download: " + e.message); continue; }
+    let r; try { r = await importFiles(pid, [{ name: a.n, blob }]); } catch (e) { fail(m, "Import: " + e.message); continue; }
+    log(`✓ „${m.name}“ geladen`, "ok");
     const lic = m.license || {}, lab = (typeof lic === "object" ? lic.label || lic.fullName || lic.slug : lic) || "siehe Sketchfab";
     const lurl = (typeof lic === "object" && lic.url) || (CC[lab] ? `https://creativecommons.org/licenses/${CC[lab]}/4.0/` : /CC0/.test(lab) ? "https://creativecommons.org/publicdomain/zero/1.0/" : "");
     const quelle = { titel: m.name || "Sketchfab-Modell", autor: m.user?.displayName || m.user?.username || "", autorUrl: m.user?.profileUrl || "",
@@ -163,7 +182,7 @@ async function sketchfabRandomLocal(pid, q) {
     const [ordner, datei] = r.datei.split("/");
     return jres({ ordner, datei, original: quelle.titel, quelle, farben: true });
   }
-  return jerr("Keines der gefundenen Modelle ließ sich laden – bitte nochmal würfeln.", 422);
+  return jerr("Keines der gefundenen Modelle ließ sich laden – " + (why || "bitte nochmal würfeln") + ". Details: ⚙ → Protokoll", 422);
 }
 
 // ---------- Video bauen (WebCodecs + MP4) ----------

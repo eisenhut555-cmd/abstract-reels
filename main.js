@@ -108,7 +108,7 @@ async function api(path, opts) {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
   return r.json();
 }
-const note = (t, k = "") => { const n = $("#msg"); n.textContent = t; n.className = "note " + k; };
+const note = (t, k = "") => { const n = $("#msg"); n.textContent = t; n.className = "note " + k; if (k === "err" || k === "ok") window.AppLog?.log(t, k); };
 const json = (o) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
 
 // ---------- Reels (Projekte) ----------

@@ -136,7 +136,11 @@
   <div class="label">Sketchfab</div>
   <p class="hint" id="setSf"></p>
   <div class="row"><button id="setSfBtn" class="ghost">Sketchfab-Token eingeben</button></div>
+  <div class="label">Protokoll</div>
+  <pre id="setLog" class="hint small" style="max-height:32vh;overflow:auto;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:8px;border-radius:8px;margin:4px 0"></pre>
+  <div class="row"><button id="setLogCopy" class="ghost">📋 Protokoll kopieren</button><button id="setLogClr" class="ghost">Leeren</button></div>
   <div class="label">App</div>
+  <p class="hint small" id="setVer"></p>
   <p class="hint small">Installieren: Chrome-Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.</p>
 </dialog>
 <dialog id="phoneDlg" class="dlg">
@@ -201,10 +205,10 @@
   <p class="hint small" id="igFoot"></p>
 </dialog>
 <script src="mp4-muxer.js"></script>
-<script src="backend.js?v=1"></script>
+<script src="backend.js?v=2"></script>
 <script src="model3d.js?v=20261206a"></script>
 <script src="render.js?v=20261206a"></script>
-<script src="main.js?v=20261206a"></script>
+<script src="main.js?v=20261206b"></script>
 <script>
 // Einstellungen (Handy-App)
 async function setFill() {
@@ -214,6 +218,9 @@ async function setFill() {
   $("#setClient").value = d.clientId || "";
   $("#setDrive").textContent = d.verbunden ? "✓ Verbunden – Videos werden automatisch ausgelagert." : "Nicht verbunden – Videos bleiben am Handy.";
   const sf = await (await fetch("/api/sketchfab")).json();
+  const L = AppLog.all(); $("#setLog").textContent = L.length ? L.map((e) => `${e.z} ${e.k === "err" ? "⚠ " : ""}${e.t}`).join("\n") : "Noch keine Einträge.";
+  $("#setLog").scrollTop = 1e9;
+  $("#setVer").textContent = "Version " + (await (await fetch("/api/version")).json()).version;
   $("#setSf").textContent = sf.token ? "✓ Token gespeichert" : "Kein Token – wird beim ersten 🎲 Zufallsmodell abgefragt.";
 }
 $("#btnSettings").onclick = async () => { await setFill(); $("#setDlg").showModal(); };
@@ -226,6 +233,9 @@ $("#setDriveBtn").onclick = async () => {
   setFill();
 };
 $("#setOffload").onclick = async () => { note("Lagere Videos nach Google Drive aus …"); await Drive.offloadAll(); note("✓ Ausgelagert", "ok"); setFill(); };
+$("#setLogCopy").onclick = async () => { const t = AppLog.all().map((e) => `${e.z} ${e.t}`).join("\n");
+  try { await navigator.clipboard.writeText(t); note("📋 Protokoll kopiert – einfach in den Chat einfügen.", "ok"); } catch { note("Kopieren nicht möglich.", "err"); } };
+$("#setLogClr").onclick = async () => { await AppLog.clear(); setFill(); };
 $("#setSfBtn").onclick = async () => { await askSketchfabToken(); setFill(); };
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
