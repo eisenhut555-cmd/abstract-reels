@@ -4,7 +4,7 @@
 // main.js spricht weiter mit „/api/…“ – diese Aufrufe werden hier abgefangen und lokal beantwortet.
 (() => {
 "use strict";
-const APP_VERSION = "2026-12-06e · Handy-App";
+const APP_VERSION = "2026-12-06f · Handy-App";
 
 // ---------- Datenbank ----------
 const IDB = (() => {
@@ -356,7 +356,15 @@ async function route(method, path, body, form) {
     const id = decodeURIComponent(m[1]);
     if (method === "GET") { const p = await projGet(id); return p ? jres({ id, ...p }) : jerr("Reel nicht gefunden", 404); }
     if (method === "PUT") { const { id: _, ...p } = body; await projPut(id, p); return jres({ ok: true }); }
-    if (method === "DELETE") { const ix = await projIndex(); delete ix[id]; await kvPut("projekte", ix); await IDB.del("kv", "p:" + id); return jres({ ok: true }); }
+    if (method === "DELETE") {
+      const ix = await projIndex(), p = await projGet(id); delete ix[id]; await kvPut("projekte", ix); await IDB.del("kv", "p:" + id);
+      // Modelle mitlöschen, wenn kein anderes Reel sie benutzt (spart Platz am Handy)
+      const used = new Set(); for (const k of Object.keys(ix)) for (const o of (await projGet(k))?.modelle || []) if (o.datei) used.add(o.datei);
+      const map = await kvGet("nachladen", {});
+      for (const o of p?.modelle || []) if (o.datei && !used.has(o.datei)) { await IDB.del("files", "m:" + o.datei).catch(() => {}); delete map[o.datei]; }
+      await kvPut("nachladen", map); log(`Reel „${p?.name || id}“ gelöscht`);
+      return jres({ ok: true });
+    }
   }
   if ((m = path.match(/^\/api\/projekte\/([^/]+)\/datei3d$/))) {
     const files = []; for (const [, f] of form.entries()) if (f instanceof Blob) files.push({ name: f.name, blob: f });

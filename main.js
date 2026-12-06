@@ -203,10 +203,13 @@ async function saveNow() {
   $("#status").textContent = "Gespeichert ✓";
 }
 $("#name").onchange = (e) => { A.P.name = e.target.value; saveSoon(); const li = document.querySelector(`#projects li[data-id="${CSS.escape(A.P.id)}"] span:last-child`); if (li) li.textContent = A.P.name; };
-$("#btnDel").onclick = async () => {
-  if (!confirm(`„${A.P.name}“ löschen? Es kommt in den Ordner „Papierkorb“.`)) return;
-  await api(`/api/projekte/${encodeURIComponent(A.P.id)}`, { method: "DELETE" }); A.P = null; loadList();
-};
+async function deleteReel() {
+  if (!A.P) return;
+  if (!confirm(`„${A.P.name}“ wirklich löschen?\n\nDas Reel und seine 3D-Modelle werden vom Handy entfernt. Das lässt sich nicht rückgängig machen.`)) return;
+  clearTimeout(A.saveT);
+  await api(`/api/projekte/${encodeURIComponent(A.P.id)}`, { method: "DELETE" }); note(`🗑 „${A.P.name}“ gelöscht.`, "ok"); A.P = null; loadList();
+}
+$("#btnDel").onclick = deleteReel; $("#btnDelM").onclick = deleteReel;
 
 // ---------- Schritte ----------
 function setStep(n) {
