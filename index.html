@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abstract Reels</title>
+<meta http-equiv="Cache-Control" content="no-store">
+<meta name="theme-color" content="#141216">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=20261206a">
+</head>
+<body>
+<aside id="sidebar">
+  <div class="brand">Abstract<br>Reels<br><small id="ver"></small></div>
+  <select id="reelSel" class="mobile-only" title="Reel wählen"></select>
+  <button id="btnNew" class="primary">+ <span class="lbl">Neues Reel</span></button>
+  <div class="section-title">Meine Reels</div>
+  <ul id="projects"></ul>
+  <button id="btnBatch" class="ghost insta-btn" title="Alle Reels, die noch nicht (oder nicht aktuell) gerendert sind, nacheinander rendern">🎬 <span class="lbl">Alle rendern</span></button>
+  <div id="bgStatus" class="bgstat" hidden title="Hintergrund-Rendern – klicken für Details"><span></span><div class="bar"><i></i></div></div>
+  <button id="btnInsta" class="ghost insta-btn" title="Instagram">📲 <span class="lbl">Instagram</span></button>
+  <button id="btnSettings" class="ghost insta-btn" title="Einstellungen: Google Drive, Sketchfab, Speicher">⚙ <span class="lbl">Einstellungen</span></button>
+  <button id="btnPhone" class="ghost insta-btn pc-only" title="Die App auf dem Android-Handy öffnen (gleiches WLAN)">📱 <span class="lbl">Aufs Handy</span></button>
+  <label class="check desk-only" title="Alle Regler und Profi-Funktionen zeigen"><input type="checkbox" id="chkPro"> Profi-Einstellungen</label>
+  <label class="check fast pro" title="Vorschau mit geringerer Auflösung rechnen – flüssiger auf schwachen Rechnern. Export bleibt in voller Qualität."><input type="checkbox" id="chkFast"> Schnelle Vorschau</label>
+</aside>
+
+<main>
+  <header class="topbar">
+    <input id="name" class="name-input" title="Name ändern">
+    <nav id="steps" class="steps">
+      <button data-step="1" class="active"><b>1</b> Objekt</button>
+      <span class="arrow">›</span>
+      <button data-step="2"><b>2</b> Stillframe</button>
+      <span class="arrow">›</span>
+      <button data-step="3"><b>3</b> Loop</button>
+    </nav>
+    <span id="status" class="status"></span>
+    <button id="btnDel" class="ghost" title="Reel löschen (kommt in den Papierkorb)">🗑</button>
+  </header>
+
+  <div class="work">
+    <div id="stage">
+      <div class="frame"><canvas id="view"></canvas><canvas id="overlay"></canvas><div id="dropHint" hidden>3D-Modell hier ablegen</div></div>
+      <div class="transport" id="transport" hidden>
+        <button id="btnPlay">❚❚</button>
+        <input type="range" id="phase" min="0" max="0.999" step="0.001" value="0">
+      </div>
+    </div>
+
+    <div class="panel">
+      <!-- Schritt 1 -->
+      <section id="s1">
+        <h2>3D-Modell</h2>
+        <p class="hint pro">Lade dein 3D-Modell hoch – oder zieh es einfach auf die Vorschau. Alle gängigen Formate: OBJ, FBX, BLEND, GLB/GLTF,
+          STL, DAE, PLY, 3DS, USD/USDZ, 3MF, ABC, X3D … – auch als ZIP oder mehrere Dateien zusammen
+          (z. B. .gltf + .bin + Texturen, .obj + .mtl + Bilder). Texturfarben werden übernommen.</p>
+        <button id="btn3d" class="big">🧊 Eigenes 3D-Modell laden</button>
+        <button id="btnDir" class="pro">📁 Ordner mit Texturen hochladen</button>
+        <div class="sf"><button id="btnSketchfab" class="primary big" title="Zufälliges, frei herunterladbares Modell von Sketchfab laden">🎲 Zufallsmodell von Sketchfab</button>
+          <input id="sfQuery" placeholder="Stichwort (optional), z. B. vase"></div>
+        <p class="hint pro">Modelle von Sketchfab stehen unter Creative-Commons-Lizenzen – Urheber und Lizenz werden beim Modell angezeigt und beim Export als .credits.txt gespeichert.</p>
+        <input type="file" id="dir3d" webkitdirectory directory multiple hidden>
+        <input type="file" id="file3d" multiple hidden>
+        <div class="label">Objekte im Bild</div>
+        <ul id="models" class="models"></ul>
+        <p class="hint" id="modelsHint">Noch kein Modell. Mehrere Modelle sind möglich – in der Vorschau mit der Maus verschieben.</p>
+        <div class="row pro"><button id="btnLayout" class="ghost">Neu anordnen</button><button id="btnClear" class="ghost">Alle entfernen</button></div>
+        <span class="grow"></span>
+        <button class="primary big next" data-goto="2">Weiter zum Stillframe ›</button>
+      </section>
+
+      <!-- Schritt 2 -->
+      <section id="s2" hidden>
+        <h2>Stillframe</h2>
+        <div class="label">Farbwelt</div>
+        <div id="palettes" class="palettes"></div>
+        <div id="quickLook"></div>
+        <div class="label pro">Inszenierung</div>
+        <div id="stageLook" class="pro"></div>
+        <div class="label pro">Objekte</div>
+        <div id="objLook" class="pro"></div>
+        <p class="hint pro">Wie in der Referenz: Stiele und Blätter erscheinen in der Akzentfarbe.</p>
+        <details class="fine pro">
+          <summary>Feinschliff</summary>
+          <div class="colors">
+            <label>Grund<input type="color" id="col-base"></label>
+            <label>Akzent<input type="color" id="col-accent"></label>
+            <label>Backlight<input type="color" id="col-rim"></label>
+            <label>Hinterg.<input type="color" id="col-bg1"></label>
+          </div>
+          <div id="fineLook"></div>
+        </details>
+        <button id="btnPng" class="ghost pro">Stillframe als Bild speichern</button>
+        <div class="row std pro"><button class="btnStdSave ghost" title="Alle Regler (Look und Bewegung) als Vorgabe für neue Reels speichern">★ Als Standard</button>
+          <button class="btnStdLoad ghost" title="Dieses Reel auf deinen Standard zurücksetzen">↺ Standard laden</button></div>
+        <span class="grow"></span>
+        <button class="primary big next" data-goto="3">Weiter zum Loop ›</button>
+      </section>
+
+      <!-- Schritt 3 -->
+      <section id="s3" hidden>
+        <h2>Loop</h2>
+        <div class="label">Bewegung</div>
+        <div id="motions" class="motions"></div>
+        <div id="quickMove"></div>
+        <div class="label">Dauer eines Loops</div>
+        <div class="seg" id="durSeg"><button data-v="3">3 s</button><button data-v="5">5 s</button><button data-v="8">8 s</button><button data-v="12">12 s</button></div>
+        <div class="row std pro"><button class="btnStdSave ghost" title="Alle Regler (Look und Bewegung) als Vorgabe für neue Reels speichern">★ Als Standard</button>
+          <button class="btnStdLoad ghost" title="Dieses Reel auf deinen Standard zurücksetzen">↺ Standard laden</button></div>
+        <div class="export">
+          <div class="label">Reel-Länge</div>
+          <div class="seg" id="loopSeg"><button data-v="1">1×</button><button data-v="3">3×</button><button data-v="5">5×</button></div>
+          <button id="btnExport" class="primary big">🎬 Reel rendern (MP4)</button>
+          <div class="bar"><i id="exportBar"></i></div>
+          <div id="exportMsg" class="hint"></div>
+        </div>
+      </section>
+
+      <div id="msg" class="note"></div>
+    </div>
+  </div>
+</main>
+<dialog id="setDlg" class="dlg">
+  <div class="dlg-head"><b>⚙ Einstellungen</b><button id="setClose" class="ghost">✕</button></div>
+  <div class="label">Speicher am Handy</div>
+  <p class="hint" id="setStore"></p>
+  <div class="label">Google Drive</div>
+  <p class="hint small">Verbunden wandern fertige Videos automatisch in deinen Drive-Ordner „Abstract Reels“ und werden vom Handy gelöscht. Zum Teilen holt die App sie kurz zurück.</p>
+  <p class="hint" id="setDrive"></p>
+  <label class="ctl wide"><span>Google-Client-ID (einmalig, siehe Anleitung)</span><input id="setClient" placeholder="….apps.googleusercontent.com"></label>
+  <div class="row"><button id="setDriveBtn" class="primary">Google Drive verbinden</button><button id="setOffload" class="ghost">Videos jetzt auslagern</button></div>
+  <div class="label">Sketchfab</div>
+  <p class="hint" id="setSf"></p>
+  <div class="row"><button id="setSfBtn" class="ghost">Sketchfab-Token eingeben</button></div>
+  <div class="label">App</div>
+  <p class="hint small">Installieren: Chrome-Menü ⋮ → „App installieren“ bzw. „Zum Startbildschirm hinzufügen“.</p>
+</dialog>
+<dialog id="phoneDlg" class="dlg">
+  <div class="dlg-head"><b>📱 Abstract Reels auf dem Handy</b><button id="phoneClose" class="ghost">✕</button></div>
+  <div class="handybox"><div class="qr" id="phoneQr"></div>
+    <ol class="hint small">
+      <li>Handy ins <b>gleiche WLAN</b> wie diesen Rechner.</li>
+      <li>QR-Code mit der Kamera scannen → in <b>Chrome</b> öffnen.</li>
+      <li>Chrome-Menü ⋮ → <b>„Zum Startbildschirm hinzufügen“</b> – dann startet die App wie eine normale App.</li>
+      <li>Fragt Windows nach der Firewall: <b>„Zugriff zulassen“</b> (private Netzwerke).</li>
+    </ol></div>
+  <p class="hint small">Link: <code id="phoneUrl"></code></p>
+  <p class="hint small">Das Rendern übernimmt dieser Rechner, solange das Tool hier offen ist – das Handy schickt nur den Auftrag. Ohne geöffnetes Tool am PC rendert das Handy selbst (langsamer).</p>
+</dialog>
+<dialog id="batchDlg" class="dlg">
+  <div class="dlg-head"><b>🎬 Alle Reels rendern</b><button id="batchClose" class="ghost">✕</button></div>
+  <p class="hint small">Rendert nacheinander jedes Reel, das noch kein Video hat oder geändert wurde. Die App muss dabei geöffnet und der Bildschirm an bleiben. Fertige Videos kommen in die Instagram-Warteschlange (und nach Google Drive, falls verbunden).</p>
+  <label class="check"><input type="checkbox" id="batchAuto"> Automatisch: geänderte und neue Reels regelmäßig im Hintergrund nachrendern</label>
+  <div id="batchInfo" class="hint"></div>
+  <div class="bar"><i id="batchBar"></i></div>
+  <ul id="batchList" class="batchl"></ul>
+  <div class="row"><button id="batchStart" class="primary">▶ Rendern starten</button><button id="batchStop" class="ghost" hidden>■ Stopp</button>
+    <button id="batchClean" class="ghost" title="Alte Videos aufräumen">🧹 Alte Videos in den Papierkorb</button></div>
+  <p class="hint small">○ = noch nicht gerendert (kommt zuerst dran) · ● orange = geändert, neu rendern · ● grün = aktuell · ● blau = geplant/gepostet (wird nie automatisch neu gerendert)</p>
+</dialog>
+<dialog id="instaDlg">
+  <div class="dlg-head"><b>📲 Instagram</b><button id="instaClose" class="ghost">✕</button></div>
+  <p class="hint small" id="igModeHint"></p>
+  <div class="row"><select id="igVidSel"></select><button id="igVidAdd" class="ghost">+ Einplanen</button></div>
+  <button id="igHandy" class="ghost desk-only" title="Pakete im WLAN aufs Handy holen – dort mit Trend-Sound in der Instagram-App planen">📱 Aufs Handy (Trend-Sounds in der Instagram-App)</button>
+  <div id="igHandyBox" class="handybox" hidden>
+    <div class="qr" id="igQr"></div>
+    <div><p class="hint small">Mit dem Handy scannen (gleiches WLAN wie dieser Rechner). Dort pro Reel: Video speichern, Text kopieren, in der Instagram-App
+      Trend-Sound wählen, Text einfügen und über „Weitere Optionen“ → „Diesen Reel planen“ terminieren.</p>
+      <p class="hint small">Link: <code id="igHandyUrl"></code></p>
+      <p class="hint small">Fragt Windows nach der Firewall: „Zugriff zulassen“ (nur private Netzwerke).</p></div>
+  </div>
+  <ul id="igQueue" class="igq"></ul>
+  <details class="fine"><summary>Einstellungen</summary>
+    <div class="insta-grid">
+      <label class="check"><input type="checkbox" id="igNachExport"> Jedes exportierte Reel einplanen</label>
+      <span></span>
+      <label class="ctl">Posten um<input id="igZeit" type="time"></label>
+      <label class="ctl">Reels pro Tag<input id="igProTag" type="number" min="1" max="5"></label>
+    </div>
+    <label class="ctl">Beschreibung (Vorlage) – Platzhalter: {titel} {modell} {autor} {lizenz} {link} {hashtags}<textarea id="igVorlage" rows="5"></textarea></label>
+    <label class="ctl">Hashtags<input id="igTags"></label>
+    <div class="seg igmode"><button data-m="paket">Kostenlos (Business Suite)</button><button data-m="api">Vollautomatisch (Entwicklerkonto)</button></div>
+    <div id="igApi">
+      <div id="instaStatus" class="hint"></div>
+      <label class="ctl">Instagram-Konto-ID<input id="igId" placeholder="z. B. 17841400000000000"></label>
+      <label class="ctl">Zugriffs-Token<input id="igToken" type="password" placeholder="leer lassen = gespeichertes Token behalten"></label>
+      <label class="ctl">API-Version<input id="igVer" placeholder="v26.0"></label>
+      <div class="insta-grid">
+        <label class="check"><input type="checkbox" id="igAktiv"> Automatisch posten</label>
+        <label class="check"><input type="checkbox" id="igTest"> Testmodus</label>
+      </div>
+    </div>
+    <div class="row"><button id="igSave" class="primary">Speichern</button><button id="igTestBtn" class="ghost">Verbindung testen</button></div>
+  </details>
+  <button id="igSuite" hidden></button>
+  <p class="hint small" id="igFoot"></p>
+</dialog>
+<script src="mp4-muxer.js"></script>
+<script src="backend.js?v=1"></script>
+<script src="model3d.js?v=20261206a"></script>
+<script src="render.js?v=20261206a"></script>
+<script src="main.js?v=20261206a"></script>
+<script>
+// Einstellungen (Handy-App)
+async function setFill() {
+  const est = await navigator.storage?.estimate?.().catch(() => null);
+  $("#setStore").textContent = est ? `Belegt: ${(est.usage / 1e6).toFixed(0)} MB` : "–";
+  const d = await Drive.cfg();
+  $("#setClient").value = d.clientId || "";
+  $("#setDrive").textContent = d.verbunden ? "✓ Verbunden – Videos werden automatisch ausgelagert." : "Nicht verbunden – Videos bleiben am Handy.";
+  const sf = await (await fetch("/api/sketchfab")).json();
+  $("#setSf").textContent = sf.token ? "✓ Token gespeichert" : "Kein Token – wird beim ersten 🎲 Zufallsmodell abgefragt.";
+}
+$("#btnSettings").onclick = async () => { await setFill(); $("#setDlg").showModal(); };
+$("#setClose").onclick = () => $("#setDlg").close();
+$("#setDriveBtn").onclick = async () => {
+  const id = $("#setClient").value.trim(); if (!id) { note("Bitte zuerst die Google-Client-ID eintragen.", "err"); return; }
+  const c = await Drive.cfg(); await IDB.put("kv", "drive", { ...c, clientId: id });
+  try { await Drive.getToken(true); await IDB.put("kv", "drive", { ...(await Drive.cfg()), verbunden: true }); await Drive.folder(); note("✓ Google Drive verbunden", "ok"); Drive.offloadAll(); }
+  catch (e) { note(e.message, "err"); }
+  setFill();
+};
+$("#setOffload").onclick = async () => { note("Lagere Videos nach Google Drive aus …"); await Drive.offloadAll(); note("✓ Ausgelagert", "ok"); setFill(); };
+$("#setSfBtn").onclick = async () => { await askSketchfabToken(); setFill(); };
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
