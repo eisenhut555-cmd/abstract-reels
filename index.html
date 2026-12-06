@@ -136,6 +136,10 @@
   <div class="label">Sketchfab</div>
   <p class="hint" id="setSf"></p>
   <div class="row"><button id="setSfBtn" class="ghost">Sketchfab-Token eingeben</button></div>
+  <div class="label">Reels vom PC</div>
+  <p class="hint small">Import-Datei „Abstract-Reels-Import.zip“ wählen (z. B. aus Google Drive oder Downloads). Sketchfab-Modelle lädt die App beim ersten Öffnen eines Reels selbst nach.</p>
+  <div class="row"><button id="setImp" class="ghost">📥 Reels übernehmen</button></div>
+  <input type="file" id="setImpFile" accept=".zip,application/zip" hidden>
   <div class="label">Protokoll</div>
   <pre id="setLog" class="hint small" style="max-height:32vh;overflow:auto;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:8px;border-radius:8px;margin:4px 0"></pre>
   <div class="row"><button id="setLogCopy" class="ghost">📋 Protokoll kopieren</button><button id="setLogClr" class="ghost">Leeren</button></div>
@@ -205,10 +209,10 @@
   <p class="hint small" id="igFoot"></p>
 </dialog>
 <script src="mp4-muxer.js"></script>
-<script src="backend.js?v=4"></script>
+<script src="backend.js?v=5"></script>
 <script src="model3d.js?v=20261206a"></script>
 <script src="render.js?v=20261206d"></script>
-<script src="main.js?v=20261206c"></script>
+<script src="main.js?v=20261206e"></script>
 <script>
 // Einstellungen (Handy-App)
 async function setFill() {
@@ -236,6 +240,12 @@ $("#setOffload").onclick = async () => { note("Lagere Videos nach Google Drive a
 $("#setLogCopy").onclick = async () => { const t = AppLog.all().map((e) => `${e.z} ${e.t}`).join("\n");
   try { await navigator.clipboard.writeText(t); note("📋 Protokoll kopiert – einfach in den Chat einfügen.", "ok"); } catch { note("Kopieren nicht möglich.", "err"); } };
 $("#setLogClr").onclick = async () => { await AppLog.clear(); setFill(); };
+$("#setImp").onclick = () => $("#setImpFile").click();
+$("#setImpFile").onchange = async (e) => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  note("📥 Reels werden übernommen …"); const fd = new FormData(); fd.append("file", f, f.name);
+  try { const r = await api("/api/import", { method: "POST", body: fd });
+    note(`✓ ${r.reels} Reels übernommen${r.nachladen ? ` – ${r.nachladen} Modelle kommen beim Öffnen von Sketchfab` : ""}.`, "ok"); await loadList(); setFill(); }
+  catch (err) { note(err.message, "err"); } };
 $("#setSfBtn").onclick = async () => { await askSketchfabToken(); setFill(); };
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>

@@ -4,7 +4,7 @@
 // main.js spricht weiter mit „/api/…“ – diese Aufrufe werden hier abgefangen und lokal beantwortet.
 (() => {
 "use strict";
-const APP_VERSION = "2026-12-06d · Handy-App";
+const APP_VERSION = "2026-12-06e · Handy-App";
 
 // ---------- Datenbank ----------
 const IDB = (() => {
@@ -138,6 +138,18 @@ async function importFiles(pid, files) {
   throw new Error("Am Handy gehen GLB, glTF (auch als ZIP), OBJ und STL. FBX/BLEND bitte vorher als GLB exportieren – oder einfach 🎲 Zufallsmodell nutzen.");
 }
 
+// Wie viele echte Farb-Texturen (Grundfarbe) enthält eine GLB, und kann das Handy sie lesen?
+async function glbTexInfo(blob) {
+  try {
+    const b = new DataView(await blob.slice(0, 20).arrayBuffer()); if (b.getUint32(0, true) !== 0x46546c67) return { n: 0, ok: 0 };
+    const jl = b.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(await blob.slice(20, 20 + jl).arrayBuffer()));
+    const used = new Set((g.materials || []).map((m) => m.pbrMetallicRoughness?.baseColorTexture?.index ?? m.extensions?.KHR_materials_pbrSpecularGlossiness?.diffuseTexture?.index).filter((i) => i != null));
+    let ok = 0; for (const ti of used) { const t = g.textures?.[ti], im = g.images?.[t?.source];
+      if (im && (im.bufferView != null || im.uri?.startsWith("data:")) && !/ktx2|basis/i.test(im.mimeType || "")) ok++; }
+    return { n: used.size, ok };
+  } catch { return { n: 0, ok: 0 }; }
+}
+
 // ---------- Sketchfab (direkt vom Handy) ----------
 const SF = "https://api.sketchfab.com/v3", MAX_FACES = 150000;
 const OBJ_KAT = ["animals-pets", "characters-creatures", "electronics-gadgets", "fashion-style", "food-drink", "furniture-home", "music", "nature-plants", "people", "sports-fitness", "art-abstract", "science-technology"];
@@ -165,7 +177,7 @@ async function sketchfabRandomLocal(pid, q) {
   log(`Sketchfab: ${res.length} Treffer, ${list.length} passend`);
   let why = "";
   const fail = (m, t) => { why = t; log(`✗ „${m.name}“: ${t}`, "err"); };
-  for (const m of list.slice(0, 6)) {
+  for (const m of list.slice(0, 12)) {
     let dl; try { dl = await sfAuth(`${SF}/models/${m.uid}/download`, token); }
     catch (e) { fail(m, "Download-Link: " + (e.status || e.message));
       if (e.status === 401) return jerr("Der Sketchfab-Token ist ungültig oder abgelaufen.", 422); if (e.status === 429) return jerr("Sketchfab-Limit erreicht – bitte in ein paar Minuten nochmal.", 422); continue; }
@@ -174,7 +186,10 @@ async function sketchfabRandomLocal(pid, q) {
     let blob; try { const r0 = await fetch(a.url); if (!r0.ok) throw new Error("HTTP " + r0.status); blob = await r0.blob(); log(`↓ „${m.name}“ ${(blob.size / 1e6).toFixed(1)} MB (${a.n.slice(2)})`); }
     catch (e) { fail(m, "Datei-Download: " + e.message); continue; }
     let r; try { r = await importFiles(pid, [{ name: a.n, blob }]); } catch (e) { fail(m, "Import: " + e.message); continue; }
-    log(`✓ „${m.name}“ geladen`, "ok");
+    // nur Modelle mit echten, lesbaren Texturen nehmen – sonst das nächste
+    const ti = await glbTexInfo(await IDB.get("files", "m:" + r.datei));
+    if (!ti.ok) { fail(m, ti.n ? `Texturen nicht lesbar (${ti.n})` : "keine Texturen"); await IDB.del("files", "m:" + r.datei).catch(() => {}); continue; }
+    log(`✓ „${m.name}“ geladen – ${ti.ok} Textur${ti.ok > 1 ? "en" : ""}`, "ok");
     const lic = m.license || {}, lab = (typeof lic === "object" ? lic.label || lic.fullName || lic.slug : lic) || "siehe Sketchfab";
     const lurl = (typeof lic === "object" && lic.url) || (CC[lab] ? `https://creativecommons.org/licenses/${CC[lab]}/4.0/` : /CC0/.test(lab) ? "https://creativecommons.org/publicdomain/zero/1.0/" : "");
     const quelle = { titel: m.name || "Sketchfab-Modell", autor: m.user?.displayName || m.user?.username || "", autorUrl: m.user?.profileUrl || "",
@@ -183,6 +198,45 @@ async function sketchfabRandomLocal(pid, q) {
     return jres({ ordner, datei, original: quelle.titel, quelle, farben: true });
   }
   return jerr("Keines der gefundenen Modelle ließ sich laden – " + (why || "bitte nochmal würfeln") + ". Details: ⚙ → Protokoll", 422);
+}
+
+// Modell eines übernommenen PC-Reels fehlt am Handy -> einmalig von Sketchfab nachladen (gleiche Datei-ID)
+const NACHLADEN = {};
+async function nachladen(key) {
+  const map = await kvGet("nachladen", {}), uidM = map[key]; if (!uidM) return null;
+  if (NACHLADEN[key]) return NACHLADEN[key];
+  return (NACHLADEN[key] = (async () => {
+    const token = await kvGet("sf_token", ""); if (!token) { log("Modell fehlt – zum Nachladen Sketchfab-Token unter ⚙ eintragen", "err"); return null; }
+    log(`Lade Modell für „${key.split("/")[0]}“ von Sketchfab nach …`);
+    try {
+      const dl = await sfAuth(`${SF}/models/${uidM}/download`, token);
+      const a = dl.glb?.url ? { url: dl.glb.url, n: "m.glb" } : dl.gltf?.url ? { url: dl.gltf.url, n: "m.zip" } : null; if (!a) throw new Error("kein GLB/glTF");
+      const r0 = await fetch(a.url); if (!r0.ok) throw new Error("HTTP " + r0.status);
+      const r = await importFiles("_tmp", [{ name: a.n, blob: await r0.blob() }]);
+      const b = await IDB.get("files", "m:" + r.datei); await IDB.del("files", "m:" + r.datei);
+      await IDB.put("files", "m:" + key, b); delete map[key]; await kvPut("nachladen", map);
+      log(`✓ Modell nachgeladen (${(b.size / 1e6).toFixed(1)} MB)`, "ok"); return b;
+    } catch (e) { log("Nachladen fehlgeschlagen: " + e.message, "err"); return null; }
+    finally { delete NACHLADEN[key]; }
+  })());
+}
+
+// Reels vom PC übernehmen: ZIP mit reels/*.json und bilder/<ordner>/<datei> (eigene Modelle).
+// Sketchfab-Modelle sind nicht dabei – die lädt das Handy beim ersten Öffnen des Reels selbst nach.
+async function importPC(blob) {
+  const files = await unzip(blob), ix = await projIndex(), map = await kvGet("nachladen", {}), dec = new TextDecoder();
+  let n = 0, mod = 0, nach = 0;
+  for (const [name, data] of Object.entries(files)) if (name.startsWith("bilder/")) { await IDB.put("files", "m:" + name.slice(7), new Blob([data])); mod++; }
+  for (const [name, data] of Object.entries(files)) {
+    if (!/^reels\/.+\.json$/.test(name)) continue;
+    const p = JSON.parse(dec.decode(data)); let id = safe(name.slice(6, -5));
+    if (ix[id]) { const old = await projGet(id); if (JSON.stringify(old?.modelle) !== JSON.stringify(p.modelle)) { let i = 2; const b = id + " (PC)"; id = b; while (ix[id]) id = `${b} ${i++}`; } }
+    for (const o of p.modelle || []) if (o.typ === "datei" && o.datei && !files["bilder/" + o.datei] && o.quelle?.uid && !(await IDB.get("files", "m:" + o.datei))) { map[o.datei] = o.quelle.uid; nach++; }
+    await projPut(id, p); ix[id] = Date.now() / 1000; n++;
+  }
+  await kvPut("nachladen", map);
+  log(`PC-Übernahme: ${n} Reels, ${mod} eigene Modelle, ${nach} werden bei Bedarf von Sketchfab nachgeladen`, "ok");
+  return { reels: n, modelle: mod, nachladen: nach };
 }
 
 // ---------- Video bauen (WebCodecs + MP4) ----------
@@ -287,6 +341,10 @@ function nextSlot(q, cfg) {
 async function route(method, path, body, form) {
   let m;
   if (path === "/api/version") return jres({ version: APP_VERSION });
+  if (path === "/api/import" && method === "POST") {
+    const f = [...form.values()].find((x) => x instanceof Blob); if (!f) return jerr("Keine Datei");
+    try { return jres(await importPC(f)); } catch (e) { return jerr("Import fehlgeschlagen: " + e.message, 422); }
+  }
   if (path === "/api/standard") { if (method === "PUT") { await kvPut("standard", body); return jres({ ok: true }); } return jres(await kvGet("standard", {})); }
   if (path === "/api/projekte" && method === "GET") return jres(await listProjects());
   if (path === "/api/projekte" && method === "POST") {
@@ -374,7 +432,8 @@ window.fetch = async (input, opts = {}) => {
   const p = url.pathname;
   if (url.origin === location.origin && (p.startsWith("/api/") || p.startsWith("/bilder/") || p.startsWith("/videos/"))) {
     try {
-      if (p.startsWith("/bilder/")) { const [, , ordner, name] = p.split("/"); const b = await IDB.get("files", "m:" + decodeURIComponent(ordner) + "/" + decodeURIComponent(name)); return b ? new Response(b) : new Response("", { status: 404 }); }
+      if (p.startsWith("/bilder/")) { const [, , ordner, name] = p.split("/"); const key = decodeURIComponent(ordner) + "/" + decodeURIComponent(name);
+        const b = (await IDB.get("files", "m:" + key)) || (await nachladen(key)); return b ? new Response(b) : new Response("", { status: 404 }); }
       if (p.startsWith("/videos/")) { const b = await videoBlob(decodeURIComponent(p.slice(8))); return b ? new Response(b, { headers: { "Content-Type": "video/mp4" } }) : new Response("", { status: 404 }); }
       const method = (opts.method || "GET").toUpperCase(); let body = null, form = null;
       if (opts.body instanceof FormData) form = opts.body; else if (typeof opts.body === "string") { try { body = JSON.parse(opts.body); } catch { body = {}; } }

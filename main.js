@@ -85,7 +85,7 @@ const MOTIONS = {
 const PINSEL_SKALA = 0.4;
 // Werkseinstellung nahe am Referenzvideo: satt und dunkel, Glow vor allem an den Kanten
 const FACTORY_LOOK = { preset: "zwiebel", ...deriveLook({ base: PRESETS.zwiebel.base }), glow: 0.7, pinsel: 1, chaos: 1.6, plastik: 1, saettigung: 1,
-  kante: 1.1, glanz: 0.45, stufen: 5, licht: 225, roehre: 1.2, schein: 0.12, akzent: 0.06, highlight: 0.7, linien: 0.6, linienU: 4, linienV: 5, dynamik: 1, pinselgroesse: 1, vielfalt: 0.6, tvar: 0.6, tseed: 1, spektral: 0.5, austritt: 0.5, flare: 0.45, tiefe: 0.6, unschaerfe: 0.7, umgebung: 0.35, klar: 0.8, brechung: 0.05, saeume: 0.35 };
+  kante: 1.1, glanz: 0.45, stufen: 5, licht: 225, roehre: 1.2, schein: 0.12, akzent: 0.06, highlight: 0.7, linien: 0.6, linienU: 1, linienV: 2, dynamik: 1, pinselgroesse: 1, vielfalt: 0.6, tvar: 0.6, tseed: 1, spektral: 0.5, austritt: 0.5, flare: 0.45, tiefe: 0.6, unschaerfe: 0.7, umgebung: 0.35, klar: 0.8, brechung: 0.05, saeume: 0.35 };
 const FACTORY_MOVE = { motion: "fliessen", staerke: 1, drehung: 1, dauer: 5, ...MOTIONS.fliessen.v };
 // „Als Standard speichern“ überschreibt diese Werte (gespeichert in standard.json)
 let DEFAULT_LOOK = { ...FACTORY_LOOK }, DEFAULT_MOVE = { ...FACTORY_MOVE };
@@ -154,6 +154,7 @@ const RECENT = [];   // zuletzt geöffnete Reels: deren Modelle bleiben im Speic
 // Reel-Daten vervollständigen (Standardwerte, feste Farblogik) – für die Ansicht und fürs Hintergrund-Rendern
 function normalizeProject(p) {
   p.look = { ...DEFAULT_LOOK, ...(p.look || {}) }; p.move = { ...DEFAULT_MOVE, ...(p.move || {}) };
+  if (!p.look.linienFix) { p.look.linienU = 1; p.look.linienV = 2; p.look.linienFix = 1; }   // Konturlinien: 1 senkrecht, 2 quer
   // feste Farblogik: Farbwelt-Anker übernehmen, alle übrigen Farben daraus ableiten
   if (PRESETS[p.look.preset]) p.look.base = PRESETS[p.look.preset].base;
   deriveLook(p.look);
