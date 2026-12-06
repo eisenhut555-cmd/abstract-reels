@@ -4,7 +4,7 @@
 // main.js spricht weiter mit „/api/…“ – diese Aufrufe werden hier abgefangen und lokal beantwortet.
 (() => {
 "use strict";
-const APP_VERSION = "2026-12-06c · Handy-App";
+const APP_VERSION = "2026-12-06d · Handy-App";
 
 // ---------- Datenbank ----------
 const IDB = (() => {

@@ -63,8 +63,8 @@ vec4 paintStrokes(vec2 p, vec2 dir, float sz, float det, out vec2 loc, out float
   vec4 top = vec4(.5, .5, .5, 1.); loc = vec2(0.); layerK = 1.;   // w = 1: hier liegt keine Spur (kein Glanz in Lücken)
   vec2 lc;
   // unterste Schicht: große Farbfelder; darüber Striche grob -> fein. Mehr Vielfalt = mehr Lücken, durch die Felder sichtbar werden
-  float scales[5] = float[5](.45, 1., 1.7, 2.8, 4.6);
-  float pres[5] = float[5](.55 + .4 * uBVar, mix(.98, .6, uBVar), .75, .55, .38);
+  highp float scales[5]; scales[0] = .45; scales[1] = 1.; scales[2] = 1.7; scales[3] = 2.8; scales[4] = 4.6;
+  highp float pres[5]; pres[0] = .55 + .4 * uBVar; pres[1] = mix(.98, .6, uBVar); pres[2] = .75; pres[3] = .55; pres[4] = .38;
   for (int k = 0; k < 5; k++) {
     float ra = (float(k) - 2.) * .22;                               // jede Schicht etwas anders geneigt
     vec2 dk = vec2(dir.x * cos(ra) - dir.y * sin(ra), dir.x * sin(ra) + dir.y * cos(ra));
@@ -77,6 +77,7 @@ vec4 paintStrokes(vec2 p, vec2 dir, float sz, float det, out vec2 loc, out float
 
 const COMMON = `#version 300 es
 precision highp float;
+precision highp int;
 in vec2 vUv; out vec4 o;
 const float TAU = 6.2831853;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -116,8 +117,10 @@ vec3 rampCol(vec3 col, float t){
   float dir = mod(hr.x - h.x + 1.5, 1.) - .5 >= 0. ? 1. : -1.;
   bool grey = h.y < .15;
   float s = grey ? h.y : min(h.y, .62), lk = .6 + .4 * min(1.8, h.z / .36);
-  float L[5] = float[5](.11, .22, .34, .5, .7), S[5] = float[5](1.2, .8, 1.05, 1.35, 1.35), H[5] = float[5](-6., -4., -1., 0., 14.);
-  vec3 c[5];
+  highp float L[5]; L[0] = .11; L[1] = .22; L[2] = .34; L[3] = .5; L[4] = .7;
+  highp float S[5]; S[0] = 1.2; S[1] = .8; S[2] = 1.05; S[3] = 1.35; S[4] = 1.35;
+  highp float H[5]; H[0] = -6.; H[1] = -4.; H[2] = -1.; H[3] = 0.; H[4] = 14.;
+  highp vec3 c[5];
   for (int i = 0; i < 5; i++) c[i] = hsl2rgb(vec3(h.x + (grey ? 0. : dir * H[i] / 360.), min(.9, s * (grey ? 1. : S[i])), min(.8, L[i] * lk)));
   t = clamp(t, 0., 1.) * 4.;
   return t < 1. ? mix(c[0], c[1], t) : t < 2. ? mix(c[1], c[2], t - 1.) : t < 3. ? mix(c[2], c[3], t - 2.) : mix(c[3], c[4], t - 3.); }
@@ -126,14 +129,14 @@ vec3 rampCol(vec3 col, float t){
 vec3 schemeCol(vec3 a, float v, float cool, float r1, float r2){
   vec3 ah = rgb2hsl(a);
   float ks = clamp(ah.y / .51, .3, 1.8), lk = clamp(sqrt(max(ah.z, .05) / .33), .6, 1.6);
-  vec3 W[5] = vec3[5](vec3(3., .73, .20), vec3(0., .51, .31), vec3(-3., .60, .41), vec3(0., .77, .58), vec3(-13., .59, .72));
-  vec3 C[5] = vec3[5](vec3(-9., .55, .15), vec3(-14., .44, .26), vec3(-11., .39, .38), vec3(-21., .54, .53), vec3(-17., .50, .64));
+  highp vec3 W[5]; W[0] = vec3(3., .73, .20); W[1] = vec3(0., .51, .31); W[2] = vec3(-3., .60, .41); W[3] = vec3(0., .77, .58); W[4] = vec3(-13., .59, .72);
+  highp vec3 C[5]; C[0] = vec3(-9., .55, .15); C[1] = vec3(-14., .44, .26); C[2] = vec3(-11., .39, .38); C[3] = vec3(-21., .54, .53); C[4] = vec3(-17., .50, .64);
   float t = clamp(v, 0., 1.) * 4.; int k = int(min(floor(t), 3.)); float f = t - float(k);
   vec3 e = mix(mix(W[k], W[k + 1], f), mix(C[k], C[k + 1], f), cool);
   float dh = e.x + ((r1 - .5) * 14. + (r2 - .5) * 6.) * uDyn;          // jeder Strich mit eigenem Farbton
   return hsl2rgb(vec3(fract(ah.x + dh / 360. + 1.), clamp(e.y * ks * (1. + (r2 - .5) * .3 * uDyn), 0., 1.), clamp(e.z * lk, 0., .92)));
 }
-vec3 ramp(vec3 c[5], float t){
+vec3 ramp(highp vec3 c[5], float t){
   t = clamp(t, 0., 1.) * 4.; int k = int(min(floor(t), 3.)); float f = t - float(k);
   vec3 a = c[0], b = c[1];
   if (k == 1) { a = c[1]; b = c[2]; } else if (k == 2) { a = c[2]; b = c[3]; } else if (k == 3) { a = c[3]; b = c[4]; }
@@ -500,6 +503,7 @@ void main(){
 }`;
 const FS_GEO = `#version 300 es
 precision highp float;
+precision highp int;
 in vec3 vN; in vec2 vT, vUV; in float vH, vAcc, vLw, vZ; in vec4 vCol; in vec2 vObj; flat in float vLayer;
 uniform float uLineW, uLineU, uLineV, uHasTex, uTrans, uStroke, uBVar, uPeel; uniform highp sampler2DArray uTex;
 uniform sampler2D uAMt; uniform vec2 uGeoRes;
@@ -556,6 +560,7 @@ void main(){
 // Schichtmessung für transparente Objekte: Modus 0 zählt Flächen + Deckkraft (addieren), Modus 1 nächste/fernste Fläche (Maximum)
 const FS_ACC = `#version 300 es
 precision highp float;
+precision highp int;
 in float vLw, vZ; uniform float uMode;
 layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;   // Ebene 0: Anzahl + Deckkraft, Ebene 1: Tiefen
 void main(){ o0 = vec4(1. / 16., 0., 0., vLw / 16.); o1 = vec4(vZ, 1. - vZ, 0., 0.); }`;
@@ -587,6 +592,7 @@ void main(){
 }`;
 const FS_LINE = `#version 300 es
 precision highp float;
+precision highp int;
 in float vD, vA; uniform float uLineW, uLineK;
 layout(location=1) out vec4 o1;
 void main(){ o1 = vec4(0., 0., 0., clamp(uLineW * .5 + .5 - abs(vD), 0., 1.) * vA * uLineK); }`;
@@ -619,7 +625,7 @@ void main(){
   vec2 asp = vec2(uRes.x / uRes.y, 1.);
   vec2 uv = 1. - vUv, gv = (vec2(.5) - uv) * .38; vec2 dn = normalize(gv + 1e-5);
   vec3 r = vec3(0.);
-  float sz[5] = float[5](1., .45, -.5, 2.1, 1.45);
+  highp float sz[5]; sz[0] = 1.; sz[1] = .45; sz[2] = -.5; sz[3] = 2.1; sz[4] = 1.45;
   for (int i = 0; i < 5; i++) {
     vec2 s = uv + gv * sz[i] * 1.6;
     float w = pow(max(0., 1. - length((vec2(.5) - s) * asp) / .75), 4.);
@@ -636,7 +642,7 @@ void main(){
 const FS_DEPTH = COMMON + `uniform sampler2D uSpill; uniform vec2 uRes; uniform float uPhase, uFg, uSeed;
 uniform float uScale, uPres, uDrift, uAir, uFill, uOpa, uSub, uLen; uniform vec2 uDark, uCam;
 uniform vec3 uRampA[5], uRampB[5], uRim, uBg1;
-vec3 rampC(vec3 r[5], float t){ t = clamp(t, 0., 1.) * 4.; int i = int(min(floor(t), 3.)); return mix(r[i], r[i + 1], t - float(i)); }
+vec3 rampC(highp vec3 r[5], float t){ t = clamp(t, 0., 1.) * 4.; int i = int(min(floor(t), 3.)); return mix(r[i], r[i + 1], t - float(i)); }
 float seg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h); }
 // Eine Tiefenebene unscharfer Pinselstriche. Jede Ebene hat eigene Größe, Dichte, Helligkeit, Luftperspektive und Parallaxe.
 void main(){
