@@ -94,7 +94,18 @@ const A = { list: [], P: null, step: 1, sel: -1, drag: null, saveT: null,
   t0: performance.now(), playing: true, phase: 0, exporting: false };
 const view = $("#view"), overlay = $("#overlay"), og = overlay.getContext("2d");
 let R;
-try { R = new Renderer(view); } catch (e) { setTimeout(() => note(e.message, "err")); }
+// Vorschau-Fehler gut sichtbar direkt im Bild anzeigen (und ins Protokoll schreiben)
+function viewError(t) {
+  window.AppLog?.log("Vorschau: " + t, "err");
+  let b = document.querySelector("#viewErr");
+  if (!b) { b = document.createElement("div"); b.id = "viewErr"; b.style.cssText = "position:absolute;inset:8px;overflow:auto;background:rgba(40,0,10,.9);color:#ffd0d6;font:12px/1.4 monospace;padding:10px;border-radius:8px;z-index:5;white-space:pre-wrap";
+    view.parentElement.style.position = "relative"; view.parentElement.appendChild(b); }
+  b.textContent = "⚠ Vorschau-Fehler\n\n" + t;
+}
+try { R = new Renderer(view); } catch (e) { setTimeout(() => { note("Vorschau kann nicht starten", "err"); viewError(e.message); }); }
+// Geräte-Info ins Protokoll (Grafikchip und Grenzen)
+try { const g = R?.gl; if (g) { const x = g.getExtension("WEBGL_debug_renderer_info");
+  window.AppLog?.log(`Gerät: ${x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)} · Texturen ${g.getParameter(g.MAX_TEXTURE_IMAGE_UNITS)} · max ${g.getParameter(g.MAX_TEXTURE_SIZE)} px · ${screen.width}×${screen.height}@${devicePixelRatio}`); } } catch {}
 // Vorschau-Qualität: „schnell“ rechnet die Vorschau ohne Überabtastung (Export immer in voller Qualität)
 const FAST_KEY = "abstractReels.schnelleVorschau";
 let fastPreview = false; try { fastPreview = localStorage.getItem(FAST_KEY) === "1"; } catch {}
@@ -590,7 +601,9 @@ function frame(now) {
   const key = JSON.stringify(u) + A.phase + "|" + view.width + "x" + view.height + "|" + R.ver + "|" + R.superSample;
   if (key === lastKey) return;
   lastKey = key; lastT = now;
-  R.render(u, A.phase);
+  try { R.render(u, A.phase);
+    if (!A.glChecked) { A.glChecked = true; const e = R.gl.getError(); if (e) viewError("WebGL-Fehler " + e + " beim ersten Bild"); else window.AppLog?.log("Vorschau läuft ✓"); }
+  } catch (e) { if (!A.renderErr) { A.renderErr = true; viewError(e.message + "\n" + (e.stack || "").split("\n").slice(0, 3).join("\n")); } }
   if (A.step === 3) $("#phase").value = A.phase;
 }
 $("#btnPlay").onclick = () => { A.playing = !A.playing; $("#btnPlay").textContent = A.playing ? "❚❚" : "▶"; A.t0 = performance.now() - A.phase * A.P.move.dauer * 1000; };
