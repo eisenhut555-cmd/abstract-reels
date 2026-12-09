@@ -159,7 +159,8 @@ body.remote .pc-only { display: none !important; }
   .mobile-only { display: block; }
   #sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 8px; gap: 6px; border-right: 0; border-bottom: 1px solid var(--line);
     position: sticky; top: 0; z-index: 5; }
-  #reelSel { flex: 1 1 calc(100% - 60px); order: -2; min-height: 44px; font-size: 16px; }
+  #reelSel { flex: 1 1 calc(100% - 118px); order: -3; min-height: 44px; font-size: 16px; }
+  #sidebar > #btnRenM { flex: 0 0 52px; order: -2; display: block; font-size: 18px; }
   #sidebar > #btnDelM { flex: 0 0 52px; order: -1; display: block; font-size: 18px; }
   #sidebar > button { flex: 1; min-height: 44px; margin: 0; padding: 8px; }
   #sidebar .lbl { font-size: 13px; }

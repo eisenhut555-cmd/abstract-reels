@@ -85,7 +85,7 @@ const MOTIONS = {
 const PINSEL_SKALA = 0.4;
 // Werkseinstellung nahe am Referenzvideo: satt und dunkel, Glow vor allem an den Kanten
 const FACTORY_LOOK = { preset: "zwiebel", ...deriveLook({ base: PRESETS.zwiebel.base }), glow: 0.7, pinsel: 1, chaos: 1.6, plastik: 1, saettigung: 1,
-  kante: 1.1, glanz: 0.45, stufen: 5, licht: 225, roehre: 1.2, schein: 0.12, akzent: 0.06, highlight: 0.7, linien: 0.6, linienU: 1, linienV: 2, dynamik: 1, pinselgroesse: 1, vielfalt: 0.6, tvar: 0.6, tseed: 1, spektral: 0.5, austritt: 0.5, flare: 0.45, tiefe: 0.6, unschaerfe: 0.7, umgebung: 0.35, klar: 0.8, brechung: 0.05, saeume: 0.35 };
+  kante: 1.1, glanz: 0.45, stufen: 5, licht: 225, roehre: 1.2, schein: 0.12, akzent: 0.06, highlight: 0.7, linien: 0.6, linienU: 0, linienV: 2, dynamik: 1, pinselgroesse: 1, vielfalt: 0.6, tvar: 0.6, tseed: 1, spektral: 0.5, austritt: 0.5, flare: 0.45, tiefe: 0.6, unschaerfe: 0.7, umgebung: 0.35, klar: 0.8, brechung: 0.05, saeume: 0.35 };
 const FACTORY_MOVE = { motion: "fliessen", staerke: 1, drehung: 1, dauer: 5, ...MOTIONS.fliessen.v };
 // „Als Standard speichern“ überschreibt diese Werte (gespeichert in standard.json)
 let DEFAULT_LOOK = { ...FACTORY_LOOK }, DEFAULT_MOVE = { ...FACTORY_MOVE };
@@ -154,7 +154,8 @@ const RECENT = [];   // zuletzt geöffnete Reels: deren Modelle bleiben im Speic
 // Reel-Daten vervollständigen (Standardwerte, feste Farblogik) – für die Ansicht und fürs Hintergrund-Rendern
 function normalizeProject(p) {
   p.look = { ...DEFAULT_LOOK, ...(p.look || {}) }; p.move = { ...DEFAULT_MOVE, ...(p.move || {}) };
-  if (!p.look.linienFix) { p.look.linienU = 1; p.look.linienV = 2; p.look.linienFix = 1; }   // Konturlinien: 1 senkrecht, 2 quer
+  if ((p.look.linienFix || 0) < 2) { p.look.linienU = 0; if (!p.look.linienFix) p.look.linienV = 2; p.look.linienFix = 2; }   // Konturlinien: keine senkrecht, 2 quer
+
   // feste Farblogik: Farbwelt-Anker übernehmen, alle übrigen Farben daraus ableiten
   if (PRESETS[p.look.preset]) p.look.base = PRESETS[p.look.preset].base;
   deriveLook(p.look);
@@ -203,6 +204,11 @@ async function saveNow() {
   $("#status").textContent = "Gespeichert ✓";
 }
 $("#name").onchange = (e) => { A.P.name = e.target.value; saveSoon(); const li = document.querySelector(`#projects li[data-id="${CSS.escape(A.P.id)}"] span:last-child`); if (li) li.textContent = A.P.name; };
+async function renameReel() {
+  if (!A.P) return; const n = prompt("Neuer Name für dieses Reel:", A.P.name); if (!n || !n.trim() || n.trim() === A.P.name) return;
+  A.P.name = n.trim(); $("#name").value = A.P.name; await saveNow(); await drawList(); note(`✏️ Umbenannt in „${A.P.name}“`, "ok");
+}
+$("#btnRenM").onclick = renameReel;
 async function deleteReel() {
   if (!A.P) return;
   if (!confirm(`„${A.P.name}“ wirklich löschen?\n\nDas Reel und seine 3D-Modelle werden vom Handy entfernt. Das lässt sich nicht rückgängig machen.`)) return;
@@ -407,15 +413,18 @@ function syncModels() {
     const echte = o.typ === "dreh" ? o.bildfarben !== false : !!o.echteFarben;
     li.innerHTML = `<div class="top"><b></b><button title="Entfernen">✕</button></div>
       <input type="range" min="0.2" max="2" step="0.01" title="Größe">
-      ${o.typ === "datei" ? `<label class="pro">Drehen ↔<input type="range" class="ry" min="-180" max="180" step="1"></label>
-        <label class="pro">Kippen ↕<input type="range" class="rx" min="-90" max="90" step="1"></label>
+      ${o.typ === "datei" ? `<label>Drehen ↔<input type="range" class="ry" min="-180" max="180" step="1"></label>
+        <label>Kippen ↕<input type="range" class="rx" min="-90" max="90" step="1"></label>
+        <label>Neigen ⟲<input type="range" class="rr" min="-180" max="180" step="1"></label>
         <label class="pro">Vorne ↔ Hinten<input type="range" class="rz" min="-1" max="1" step="0.02"></label>` : ""}
       <label class="pro"><input type="checkbox" class="echt"> ${o.typ === "dreh" ? "Farben aus dem Foto" : o.typ === "datei" ? "Farben aus der Datei" : "Natürliche Farben statt Farbwelt"}</label>
       ${o.typ === "datei" ? `<div class="row"><button class="auto ghost" title="Modell analysieren und passende Materialien, Akzentteile und Farbwelt vergeben">✨ Automatisch texturieren</button>
         <button class="view ghost" title="Besten Blickwinkel und ideale Größe automatisch finden">🎯 Beste Ansicht</button></div>
         <details class="teile pro"><summary>Teile &amp; Materialien</summary><div class="tl"></div></details>` : ""}`;
-    for (const [cls, key] of [["ry", "drehY"], ["rx", "drehX"], ["rz", "z"]]) { const el = li.querySelector("." + cls); if (!el) continue;
-      el.value = o[key] || 0; el.oninput = () => { o[key] = +el.value; saveSoon(); rebuild(true); }; }
+    for (const [cls, key] of [["ry", "drehY"], ["rx", "drehX"], ["rr", "drehZ"], ["rz", "z"]]) { const el = li.querySelector("." + cls); if (!el) continue;
+      el.value = o[key] || 0; el.oninput = () => { o[key] = +el.value; saveSoon(); rebuild(true); drawOverlay(); };
+      el.ondblclick = () => { o[key] = 0; el.value = 0; saveSoon(); rebuild(true); drawOverlay(); };
+      if (cls !== "rz") el.onchange = () => { layoutModels(A.P.modelle); saveSoon(); rebuild(true); drawOverlay(); }; }   // nach dem Drehen wieder ins Bild einpassen
     li.querySelector("b").textContent = modelName(o);
     if (o.quelle) {   // Namensnennung (Creative Commons): Titel, Urheber, Lizenz, Link
       const q = o.quelle, cr = document.createElement("div"); cr.className = "credit";
@@ -423,7 +432,7 @@ function syncModels() {
       const [a1, a2] = cr.querySelectorAll("a"); a1.textContent = q.autor || "unbekannt"; a1.href = q.url; a2.textContent = q.lizenz; if (q.lizenzUrl) a2.href = q.lizenzUrl;
       cr.onclick = (e) => e.stopPropagation(); li.querySelector(".top").after(cr);
     }
-    const r = li.querySelector("input[type=range]:not(.ry):not(.rx):not(.rz)"); r.value = o.skal || 1;
+    const r = li.querySelector("input[type=range]:not(.ry):not(.rx):not(.rr):not(.rz)"); r.value = o.skal || 1;
     r.oninput = () => { o.skal = +r.value; saveSoon(); rebuild(); drawOverlay(); };
     const c = li.querySelector("input.echt"); c.checked = echte;
     if (o.typ === "datei") {

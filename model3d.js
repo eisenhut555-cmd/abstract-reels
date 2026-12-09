@@ -482,7 +482,8 @@ MeshBuilder.prototype.imported = function (D, o, s) {
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], D.pos[i * 3 + k]); mx[k] = Math.max(mx[k], D.pos[i * 3 + k]); }
   const cen = mn.map((v, k) => (v + mx[k]) / 2), H = Math.max(mx[1] - mn[1], (mx[0] - mn[0]) * 0.9, (mx[2] - mn[2]) * 0.9, 1e-6), k = s / H;
   const ry = (o.drehY || 0) * Math.PI / 180, rx = (o.drehX || 0) * Math.PI / 180, cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
-  const rot = ([x, y, z]) => { const x1 = x * cy + z * sy, z1 = -x * sy + z * cy; return [x1, y * cx - z1 * sx, y * sx + z1 * cx]; };
+  const rz = (o.drehZ || 0) * Math.PI / 180, cz = Math.cos(rz), sz = Math.sin(rz);   // Neigen in der Bildebene
+  const rot = ([x, y, z]) => { const x1 = x * cy + z * sy, z1 = -x * sy + z * cy, y2 = y * cx - z1 * sx; return [x1 * cz - y2 * sz, x1 * sz + y2 * cz, y * sx + z1 * cx]; };
   // immer weich schattieren (gemalter Look statt Facetten)
   const nrm = (D._sn ||= smoothNormals(D.pos, D.idx)), base = this.v.length / 16, ctr = [o.x, o.y];
   const texBase = this.tex.length; if (!this.noColor && D.tex?.length) this.tex.push(...D.tex);
@@ -608,7 +609,7 @@ function hslToRgb(h, s, l) {
 // ---------- Anordnung: nach Größe und Seitenverhältnis, ohne Überlappung ----------
 // Breite/Höhe eines Modells bei groesse = 1 (Weltkoordinaten)
 // Projektion eines importierten Modells mit seiner Drehung: Breite, Höhe und Mittelpunkt (in Objekthöhen)
-function modelProj(D, drehY, drehX) {
+function modelProj(D, drehY, drehX, drehZ = 0) {
   if (!D._vs) {   // Stichprobe der Eckpunkte, zentriert und auf die Höhe normiert (wie in MeshBuilder.imported)
     let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
     for (let i = 0; i < D.pos.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], D.pos[i + k]); mx[k] = Math.max(mx[k], D.pos[i + k]); }
@@ -621,7 +622,8 @@ function modelProj(D, drehY, drehX) {
   }
   const ry = drehY * Math.PI / 180, rx = drehX * Math.PI / 180, cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx);
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const v = D._vs;
-  for (let i = 0; i < v.length; i += 3) { const x = v[i] * cy + v[i + 2] * sy, z1 = -v[i] * sy + v[i + 2] * cy, y = v[i + 1] * cx - z1 * sx;
+  const rz = drehZ * Math.PI / 180, czr = Math.cos(rz), szr = Math.sin(rz);
+  for (let i = 0; i < v.length; i += 3) { const xa = v[i] * cy + v[i + 2] * sy, z1 = -v[i] * sy + v[i + 2] * cy, ya = v[i + 1] * cx - z1 * sx, x = xa * czr - ya * szr, y = xa * szr + ya * czr;
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   return { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cy_: cy, sy, cxr: cx, sxr: sx };
 }
@@ -667,7 +669,7 @@ function bestView(D) {
 function modelExtent(o) {
   if (o.typ === "datei") {
     const D = FILE_CACHE.get(o.datei); if (!D) return [0.8, 1, 0, 0];
-    const P = modelProj(D, o.drehY || 0, o.drehX || 0);
+    const P = modelProj(D, o.drehY || 0, o.drehX || 0, o.drehZ || 0);
     return [P.w, P.h, P.cx, P.cy];
   }
   if (o.typ === "vorlage") return [0.75, TEMPLATES[o.name]?.h || 1, 0, 0];
